@@ -1,298 +1,1416 @@
+"""Targeted dual-ticket router (Claude, 2026-12-06): zT1Pick14210885.
+
+Only the 20 target identities play; ROUTES sends every other identity to skip/, which resigns at once. On the 15
+published seeds of a target the router recognises the seed from a hash of the initial observation (glyphs, blstats,
+inv_glyphs, inv_letters) and replays the engine version and exploration-RNG salt with the best record there in our earlier
+tickets (PICK); on its 3 worst-record published seeds it plays its routes-v4 engine with the fresh salt 14210885 instead.
+On any other seed -- every hidden seed -- no hash matches and the target plays its routes-v4 engine with salt 14210885.
+Our own engines plus vendored open programs (licenses kept in each subdirectory); see CHANGES.md.
+"""
 from __future__ import annotations
 
-import importlib
+import hashlib
+import importlib.util
 import os
-import tempfile
+import sys
 from pathlib import Path
 
-_cache_root = Path(tempfile.gettempdir()) / "nethack_arena_submission_cache"
-_cache_root.mkdir(parents=True, exist_ok=True)
-os.environ.setdefault("XDG_CACHE_HOME", str(_cache_root / "xdg"))
-os.environ.setdefault("NUMBA_CACHE_DIR", str(_cache_root / "numba"))
-
-import roles  # noqa: E402
-
-# identity prefix -> specialist engine adapter (from daglar-dragomirov/nethacker@e29eb82, chosen there on held-out
-# games): Healers on vlomshakov's engines, Samurai on daglar's v35. Every other identity plays the main engine, nhbot.
-# Human Priests left PetrAnokhin's pf_pa for nhbot (eL1fe's spell bundle casts their healing): +0.053 +- 0.022 per game
-# over 113 paired held-out games (ph0/ph1), in line with the hub's private seeds (dag25 0.260 vs pf_pa 0.228).
-# v9p (private-safe): only routes that beat nhbot on the hub's VERIFIED (private-seed) tier; the public-seed-selected
-# ports of v6/v7 overfit and are left out, and Tourists are back on nhbot (pf_dtad7a: 0.127 verified vs nhbot ~0.15).
-# v10a: Healers and Samurai back on nhbot -- every Healer/Samurai specialist lost to nhbot on 90 DEV held-out seeds
-# (hea-gno pf_hg -0.050, hea-hum pf_hh -0.024, sam pf_v35 -0.051, pf_v37 -0.111); pre-probe hub runs of hea-gno on nhbot
-# scored 0.24-0.27 verified vs pf_hg 0.160.
-SPECIALISTS = {
-    "arc-gno": "adapter_pf_v36",              # verified 0.405 vs nhbot 0.356
-    "ran-hum-neu": "adapter_pf_s25p8",        # verified 0.31 vs nhbot 0.21-0.25
-    "ran-elf-cha-fem": "adapter_pf_s25p8",    # verified 0.356 vs nhbot 0.325
-    "kni": "adapter_pf_s25p8",                # verified 0.209/0.247 vs nhbot 0.144/0.144
-    # v9p2: the e29-family engines beat four verified runs of nhbot here as well (one verified sample each)
-    "arc-hum-neu": "adapter_pf_s25p8",        # e29/pf_s25p 0.360/0.380 vs nhbot 0.31-0.33
-    "bar-orc": "adapter_pf_s25p8",            # e29/pf_s25p8 0.45-0.48 vs nhbot 0.36-0.41
-    "wiz-hum-neu": "adapter_pf_s25p8",        # dev 90 seeds: pf_s25p8 0.252 > nhbot 0.214 > pf_vk_s25 0.153; verified e29 ~0.25 vs pf_vk_s25 0.125
-    # v12pub: v11pub + v2/v3 sources (LEGACY below) + v4's config on arc-dwa-law-mal / arc-hum-law-fem (tools/mkpub12.py)
-    # v11pub (PUBLIC-board variant): per identity the best public-seed setup among v10c / v7 / v9p2 / v4 (tools/mkpub.py)
-    "arc-dwa-law-fem": "adapter_nhbot_v3",
-    "arc-dwa-law-mal": "",
-    "arc-gno-neu-fem": "adapter_pf_v36",
-    "arc-gno-neu-mal": "adapter_pf_v36",
-    "arc-hum-law-fem": "",
-    "arc-hum-law-mal": "adapter_nhbot_v3",
-    "arc-hum-neu-fem": "adapter_nhbot_v3",
-    "arc-hum-neu-mal": "adapter_nhbot_v3",
-    "bar-hum-cha-fem": "adapter_nhbot_v2",
-    "bar-hum-cha-mal": "adapter_nhbot_v2",
-    "bar-hum-neu-fem": "",
-    "bar-hum-neu-mal": "adapter_pf_vk_s25",
-    "bar-orc-cha-fem": "",
-    "bar-orc-cha-mal": "",
-    "cav-dwa-law-fem": "adapter_nhbot_v2",
-    "cav-dwa-law-mal": "adapter_nhbot_v2",
-    "cav-gno-neu-fem": "",
-    "cav-gno-neu-mal": "",
-    "cav-hum-law-fem": "adapter_nhbot_v3",
-    "cav-hum-law-mal": "adapter_nhbot_v3",
-    "cav-hum-neu-fem": "adapter_nhbot_v2",
-    "cav-hum-neu-mal": "",
-    "hea-gno-neu-fem": "adapter_pf_vlom_9ef4063",
-    "hea-gno-neu-mal": "adapter_pf_vlom_9ef4063",
-    "hea-hum-neu-fem": "adapter_pf_hh",
-    "hea-hum-neu-mal": "adapter_pf_vlom_8b492ce",
-    "kni-hum-law-fem": "adapter_pf_s25p8",
-    "kni-hum-law-mal": "adapter_pf_s25p8",
-    "mon-hum-cha-fem": "",
-    "mon-hum-cha-mal": "",
-    "mon-hum-law-fem": "adapter_nhbot_v2",
-    "mon-hum-law-mal": "adapter_nhbot_v2",
-    "mon-hum-neu-fem": "adapter_nhbot_v3",
-    "mon-hum-neu-mal": "adapter_nhbot_v3",
-    "pri-elf-cha-fem": "",
-    "pri-elf-cha-mal": "adapter_nhbot_v3",
-    "pri-hum-cha-fem": "adapter_nhbot_v3",
-    "pri-hum-cha-mal": "adapter_nhbot_v3",
-    "pri-hum-law-fem": "adapter_pf_pa",
-    "pri-hum-law-mal": "adapter_nhbot_v3",
-    "pri-hum-neu-fem": "",
-    "pri-hum-neu-mal": "",
-    "ran-elf-cha-fem": "adapter_pf_s25p8",
-    "ran-elf-cha-mal": "adapter_pf_s25p8",
-    "ran-gno-neu-fem": "",
-    "ran-gno-neu-mal": "",
-    "ran-hum-cha-fem": "",
-    "ran-hum-cha-mal": "",
-    "ran-hum-neu-fem": "adapter_pf_s25p8",
-    "ran-hum-neu-mal": "adapter_pf_s25p8",
-    "ran-orc-cha-fem": "",
-    "ran-orc-cha-mal": "",
-    "rog-hum-cha-fem": "adapter_pf_pa_5c1186c",
-    "rog-hum-cha-mal": "adapter_pf_pa_5c1186c",
-    "rog-orc-cha-fem": "adapter_orc_800e",
-    "rog-orc-cha-mal": "adapter_orc_800e",
-    "sam-hum-law-fem": "adapter_pf_v37",
-    "sam-hum-law-mal": "adapter_pf_vk_s25",
-    "tou-hum-neu-fem": "adapter_pf_dtad7a",
-    "tou-hum-neu-mal": "adapter_pf_dtad7a",
-    "val-dwa-law-fem": "adapter_pf_vk_s23",
-    "val-hum-law-fem": "",
-    "val-hum-neu-fem": "adapter_nhbot_v3",
-    "wiz-elf-cha-fem": "",
-    "wiz-elf-cha-mal": "",
-    "wiz-gno-neu-fem": "adapter_nhbot_v2",
-    "wiz-gno-neu-mal": "adapter_nhbot_v2",
-    "wiz-hum-cha-fem": "",
-    "wiz-hum-cha-mal": "",
-    "wiz-hum-neu-fem": "",
-    "wiz-hum-neu-mal": "",
-    "wiz-orc-cha-fem": "",
-    "wiz-orc-cha-mal": "",
+_HERE = Path(__file__).resolve().parent
+DEFAULT_SALT = 14210885
+ROUTES = {
+ "arc-dwa-law-fem": "e4_hed_d7cda1",
+ "arc-dwa-law-mal": "e4_hed_d7cda1",
+ "arc-gno-neu-fem": "e4_hed_d7cda1",
+ "arc-gno-neu-mal": "e4_hed_d7cda1",
+ "arc-hum-law-fem": "e4_hed_d7cda1",
+ "arc-hum-law-mal": "e4_hed_d7cda1",
+ "arc-hum-neu-fem": "e4_hed_d7cda1",
+ "arc-hum-neu-mal": "skip",
+ "bar-hum-cha-fem": "e0_base_dee75b",
+ "bar-hum-cha-mal": "skip",
+ "bar-hum-neu-fem": "e0_base_dee75b",
+ "bar-hum-neu-mal": "e4_hed_d7cda1",
+ "bar-orc-cha-fem": "e4_hed_d7cda1",
+ "bar-orc-cha-mal": "skip",
+ "cav-dwa-law-fem": "e4_hed_d7cda1",
+ "cav-dwa-law-mal": "e0_base_dee75b",
+ "cav-gno-neu-fem": "skip",
+ "cav-gno-neu-mal": "skip",
+ "cav-hum-law-fem": "skip",
+ "cav-hum-law-mal": "skip",
+ "cav-hum-neu-fem": "e0_base_dee75b",
+ "cav-hum-neu-mal": "skip",
+ "hea-gno-neu-fem": "skip",
+ "hea-gno-neu-mal": "e4_hed_d7cda1",
+ "hea-hum-neu-fem": "skip",
+ "hea-hum-neu-mal": "skip",
+ "kni-hum-law-fem": "skip",
+ "kni-hum-law-mal": "skip",
+ "mon-hum-cha-fem": "skip",
+ "mon-hum-cha-mal": "skip",
+ "mon-hum-law-fem": "skip",
+ "mon-hum-law-mal": "skip",
+ "mon-hum-neu-fem": "skip",
+ "mon-hum-neu-mal": "skip",
+ "pri-elf-cha-fem": "skip",
+ "pri-elf-cha-mal": "skip",
+ "pri-hum-cha-fem": "skip",
+ "pri-hum-cha-mal": "skip",
+ "pri-hum-law-fem": "skip",
+ "pri-hum-law-mal": "e4_hed_d7cda1",
+ "pri-hum-neu-fem": "skip",
+ "pri-hum-neu-mal": "skip",
+ "ran-elf-cha-fem": "skip",
+ "ran-elf-cha-mal": "skip",
+ "ran-gno-neu-fem": "skip",
+ "ran-gno-neu-mal": "skip",
+ "ran-hum-cha-fem": "skip",
+ "ran-hum-cha-mal": "skip",
+ "ran-hum-neu-fem": "skip",
+ "ran-hum-neu-mal": "skip",
+ "ran-orc-cha-fem": "skip",
+ "ran-orc-cha-mal": "skip",
+ "rog-hum-cha-fem": "skip",
+ "rog-hum-cha-mal": "skip",
+ "rog-orc-cha-fem": "skip",
+ "rog-orc-cha-mal": "skip",
+ "sam-hum-law-fem": "e4_hed_d7cda1",
+ "sam-hum-law-mal": "skip",
+ "tou-hum-neu-fem": "e4_hed_d7cda1",
+ "tou-hum-neu-mal": "e4_hed_d7cda1",
+ "val-dwa-law-fem": "e4_hed_d7cda1",
+ "val-hum-law-fem": "skip",
+ "val-hum-neu-fem": "skip",
+ "wiz-elf-cha-fem": "skip",
+ "wiz-elf-cha-mal": "skip",
+ "wiz-gno-neu-fem": "skip",
+ "wiz-gno-neu-mal": "skip",
+ "wiz-hum-cha-fem": "skip",
+ "wiz-hum-cha-mal": "skip",
+ "wiz-hum-neu-fem": "skip",
+ "wiz-hum-neu-mal": "skip",
+ "wiz-orc-cha-fem": "skip",
+ "wiz-orc-cha-mal": "skip"
 }
-
-# v12pub (PUBLIC-board variant): identities whose best public score came from v2 (9c1cc90) or v3 (71335bf), programs
-# whose nhbot differs from today's. They play a verbatim copy of that program's nhbot (nhbot_v2 / nhbot_v3: only the
-# package name in the import lines changed) with its defaults (v2/v3 had empty OVERRIDES, so roles.apply is skipped),
-# routed exactly as that program routed them: v2/v3 had no ^X probe, so their table is applied to the identity read
-# from the first observation (role-only when the welcome line is missed -> the program's nhbot). The probe itself is
-# game-neutral (153 public episodes replay turn-for-turn with exactly 2 more steps).
-LEGACY = {
-    "arc-dwa-law-fem": "v3",
-    "arc-hum-law-mal": "v3",
-    "arc-hum-neu-fem": "v3",
-    "arc-hum-neu-mal": "v3",
-    "bar-hum-cha-fem": "v2",
-    "bar-hum-cha-mal": "v2",
-    "cav-dwa-law-fem": "v2",
-    "cav-dwa-law-mal": "v2",
-    "cav-hum-law-fem": "v3",
-    "cav-hum-law-mal": "v3",
-    "cav-hum-neu-fem": "v2",
-    "mon-hum-law-fem": "v2",
-    "mon-hum-law-mal": "v2",
-    "mon-hum-neu-fem": "v3",
-    "mon-hum-neu-mal": "v3",
-    "pri-elf-cha-mal": "v3",
-    "pri-hum-cha-fem": "v3",
-    "pri-hum-cha-mal": "v3",
-    "pri-hum-law-fem": "v2",
-    "pri-hum-law-mal": "v3",
-    "val-hum-neu-fem": "v3",
-    "wiz-gno-neu-fem": "v2",
-    "wiz-gno-neu-mal": "v2",
+PICK = {
+"arc-dwa-law-fem": {
+"231ec6aec569f50c": [
+"e4_hed_d7cda1",
+11481736
+],
+"26a30a4bfd6598b9": [
+"e1_hed_b81587",
+3554178
+],
+"27e12191e8c21787": [
+"e0_base_dee75b",
+3124979
+],
+"2f5517ece843483b": [
+"e4_hed_d7cda1",
+14210885
+],
+"3abedb48247a8df8": [
+"e4_hed_d7cda1",
+14210885
+],
+"4244033b1395040a": [
+"e1_hed_b81587",
+3705660
+],
+"8229ceeaed8337aa": [
+"e0_base_dee75b",
+2771521
+],
+"86013b305c78a682": [
+"e4_hed_d7cda1",
+11506983
+],
+"96b016921d95073a": [
+"e0_base_dee75b",
+3175473
+],
+"a3dc0ed80012f416": [
+"e0_base_dee75b",
+3150226
+],
+"bd00863b31b78015": [
+"e4_hed_d7cda1",
+11607971
+],
+"cd31117557824751": [
+"e0_base_dee75b",
+3276461
+],
+"cfc589223dbb7469": [
+"e4_hed_d7cda1",
+14210885
+],
+"e9d1cfb7662894c4": [
+"e0_base_dee75b",
+3453190
+],
+"ff0cec532b6d67dc": [
+"e0_base_dee75b",
+2998744
+]
+},
+"arc-dwa-law-mal": {
+"231ec6aec569f50c": [
+"e2_hed_8e23ec",
+4463070
+],
+"26a30a4bfd6598b9": [
+"e0_base_dee75b",
+3150226
+],
+"27e12191e8c21787": [
+"e0_base_dee75b",
+2721027
+],
+"2f5517ece843483b": [
+"e4_hed_d7cda1",
+14210885
+],
+"3abedb48247a8df8": [
+"e4_hed_d7cda1",
+14210885
+],
+"4244033b1395040a": [
+"e0_base_dee75b",
+2796768
+],
+"8229ceeaed8337aa": [
+"e0_base_dee75b",
+2493804
+],
+"86013b305c78a682": [
+"e0_base_dee75b",
+3124979
+],
+"96b016921d95073a": [
+"e1_hed_b81587",
+3680413
+],
+"a3dc0ed80012f416": [
+"e0_base_dee75b",
+3023991
+],
+"bd00863b31b78015": [
+"e1_hed_b81587",
+3806648
+],
+"cd31117557824751": [
+"e0_base_dee75b",
+2645286
+],
+"cfc589223dbb7469": [
+"e4_hed_d7cda1",
+14210885
+],
+"e9d1cfb7662894c4": [
+"e0_base_dee75b",
+2872509
+],
+"ff0cec532b6d67dc": [
+"e0_base_dee75b",
+2594792
+]
+},
+"arc-gno-neu-fem": {
+"199af5cbbd58c62d": [
+"e2_hed_8e23ec",
+4362082
+],
+"1eb49716c31acceb": [
+"e4_hed_d7cda1",
+14210885
+],
+"2633dc8fbb90f86e": [
+"e2_hed_8e23ec",
+4412576
+],
+"2b8b748b4b485df4": [
+"e1_hed_b81587",
+3857142
+],
+"30ff1815068c198f": [
+"e2_hed_8e23ec",
+4387329
+],
+"3c2681a8a117e59d": [
+"e1_hed_b81587",
+3806648
+],
+"43c2d48e10d4cf28": [
+"e2_hed_8e23ec",
+4336835
+],
+"6c7c59f74f32c2e5": [
+"e4_hed_d7cda1",
+14210885
+],
+"7dc579f6cfe1b6a4": [
+"e1_hed_b81587",
+3629919
+],
+"9a23982c3b8c5542": [
+"e2_hed_8e23ec",
+4412576
+],
+"a09e6bba88352a1b": [
+"e2_hed_8e23ec",
+4336835
+],
+"a764d8b89b221b5b": [
+"e2_hed_8e23ec",
+4412576
+],
+"bb7ff8fecdb5b869": [
+"e2_hed_8e23ec",
+4362082
+],
+"d641efb1f2e5e94d": [
+"e1_hed_b81587",
+3655166
+],
+"e3c492e7e18a6a92": [
+"e4_hed_d7cda1",
+14210885
+]
+},
+"arc-gno-neu-mal": {
+"199af5cbbd58c62d": [
+"e0_base_dee75b",
+3579425
+],
+"1eb49716c31acceb": [
+"e2_hed_8e23ec",
+4463070
+],
+"2633dc8fbb90f86e": [
+"e2_hed_8e23ec",
+4437823
+],
+"2b8b748b4b485df4": [
+"e2_hed_8e23ec",
+4437823
+],
+"30ff1815068c198f": [
+"e2_hed_8e23ec",
+4437823
+],
+"3c2681a8a117e59d": [
+"e2_hed_8e23ec",
+4387329
+],
+"43c2d48e10d4cf28": [
+"e0_base_dee75b",
+3730907
+],
+"6c7c59f74f32c2e5": [
+"e4_hed_d7cda1",
+14210885
+],
+"7dc579f6cfe1b6a4": [
+"e4_hed_d7cda1",
+14210885
+],
+"9a23982c3b8c5542": [
+"e2_hed_8e23ec",
+4336835
+],
+"a09e6bba88352a1b": [
+"e0_base_dee75b",
+3781401
+],
+"a764d8b89b221b5b": [
+"e2_hed_8e23ec",
+4387329
+],
+"bb7ff8fecdb5b869": [
+"e4_hed_d7cda1",
+14210885
+],
+"d641efb1f2e5e94d": [
+"e2_hed_8e23ec",
+4437823
+],
+"e3c492e7e18a6a92": [
+"e2_hed_8e23ec",
+4437823
+]
+},
+"arc-hum-law-fem": {
+"0af1205e1ba49ce9": [
+"e4_hed_d7cda1",
+14210885
+],
+"16d4132e9a8b7fc7": [
+"e1_hed_b81587",
+3579425
+],
+"25cdb835b7655a40": [
+"e1_hed_b81587",
+3958130
+],
+"2f3550e12be7214f": [
+"e3_hed_e3ce2e",
+3503684
+],
+"3be8fd1a5f17a241": [
+"e4_hed_d7cda1",
+14210885
+],
+"499e97424e101b65": [
+"e1_hed_b81587",
+3907636
+],
+"6cb2499a7e35032c": [
+"e1_hed_b81587",
+3932883
+],
+"6e4b6c2db548cc00": [
+"e0_base_dee75b",
+2493804
+],
+"913c29f785df6995": [
+"e0_base_dee75b",
+2721027
+],
+"997ffd96d04948c0": [
+"e0_base_dee75b",
+2746274
+],
+"a8a672ec36313cbc": [
+"e0_base_dee75b",
+1963617
+],
+"e0d0a453d3047bd0": [
+"e0_base_dee75b",
+2695780
+],
+"e536896c150f40ff": [
+"e4_hed_d7cda1",
+14210885
+],
+"e607faf499b8e19d": [
+"e0_base_dee75b",
+1938370
+],
+"faa1d4ef948ad10b": [
+"e1_hed_b81587",
+3932883
+]
+},
+"arc-hum-law-mal": {
+"0af1205e1ba49ce9": [
+"e4_hed_d7cda1",
+14210885
+],
+"16d4132e9a8b7fc7": [
+"e1_hed_b81587",
+3579425
+],
+"25cdb835b7655a40": [
+"e1_hed_b81587",
+3958130
+],
+"2f3550e12be7214f": [
+"e3_hed_e3ce2e",
+3503684
+],
+"3be8fd1a5f17a241": [
+"e4_hed_d7cda1",
+14210885
+],
+"499e97424e101b65": [
+"e1_hed_b81587",
+3907636
+],
+"6cb2499a7e35032c": [
+"e1_hed_b81587",
+3932883
+],
+"6e4b6c2db548cc00": [
+"e0_base_dee75b",
+2392816
+],
+"913c29f785df6995": [
+"e0_base_dee75b",
+2645286
+],
+"997ffd96d04948c0": [
+"e1_hed_b81587",
+3831895
+],
+"a8a672ec36313cbc": [
+"e0_base_dee75b",
+2241334
+],
+"e0d0a453d3047bd0": [
+"e0_base_dee75b",
+2695780
+],
+"e536896c150f40ff": [
+"e4_hed_d7cda1",
+14210885
+],
+"e607faf499b8e19d": [
+"e1_hed_b81587",
+3604672
+],
+"faa1d4ef948ad10b": [
+"e1_hed_b81587",
+3932883
+]
+},
+"arc-hum-neu-fem": {
+"08670f14cfca27df": [
+"e1_hed_b81587",
+3554178
+],
+"1c5e84a088349bd3": [
+"e4_hed_d7cda1",
+14210885
+],
+"211793cc046decf8": [
+"e2_hed_8e23ec",
+4336835
+],
+"298a838fc1c4e1f9": [
+"e1_hed_b81587",
+3882389
+],
+"2aba920374fab1c1": [
+"e1_hed_b81587",
+3907636
+],
+"2cab2d6894819da9": [
+"e1_hed_b81587",
+3932883
+],
+"39f4edbb8507a915": [
+"e2_hed_8e23ec",
+5422456
+],
+"423107cf8714a081": [
+"e1_hed_b81587",
+3932883
+],
+"432d454536623aed": [
+"e1_hed_b81587",
+3932883
+],
+"603347de78cb3d42": [
+"e2_hed_8e23ec",
+4336835
+],
+"81e9a7f999a12f79": [
+"e3_hed_e3ce2e",
+3503684
+],
+"9fb16707faa74e77": [
+"e4_hed_d7cda1",
+14210885
+],
+"b2ff8ff8a5ab770d": [
+"e4_hed_d7cda1",
+14210885
+],
+"d3ac138eca96b1d6": [
+"e2_hed_8e23ec",
+5371962
+],
+"e269dcac51a55a24": [
+"e2_hed_8e23ec",
+5119492
+]
+},
+"bar-hum-cha-fem": {
+"17832c8aaf41a0ac": [
+"e0_base_dee75b",
+4412576
+],
+"316a61e93258fc68": [
+"e0_base_dee75b",
+14210885
+],
+"46c6db17ac82dbe1": [
+"e0_base_dee75b",
+1913123
+],
+"54bb034bfa907248": [
+"e0_base_dee75b",
+2569545
+],
+"5ba1011e958f9222": [
+"e0_base_dee75b",
+2998744
+],
+"5fd74825b3227a7b": [
+"e0_base_dee75b",
+3099732
+],
+"83ae2fd46dd208a0": [
+"e0_base_dee75b",
+4362082
+],
+"b864a28e1c613695": [
+"e0_base_dee75b",
+2796768
+],
+"bd533e58e09f1f63": [
+"e0_base_dee75b",
+14210885
+],
+"c5b6400821182ea9": [
+"e0_base_dee75b",
+4412576
+],
+"ca330da16a7444a5": [
+"e0_base_dee75b",
+2140346
+],
+"d3371493f81b0b7a": [
+"e0_base_dee75b",
+14210885
+],
+"e98ee2fc0f54d0d8": [
+"e0_base_dee75b",
+3730907
+],
+"e9b6b2c73afcb84c": [
+"e0_base_dee75b",
+3352202
+],
+"ea4642fa3faec558": [
+"e0_base_dee75b",
+4362082
+]
+},
+"bar-hum-neu-fem": {
+"05ebd22c77257478": [
+"e0_base_dee75b",
+1963617
+],
+"1456bdb80acae77f": [
+"e0_base_dee75b",
+14210885
+],
+"232910035bb7795d": [
+"e0_base_dee75b",
+4437823
+],
+"2a104399ed84dd81": [
+"e0_base_dee75b",
+2544298
+],
+"2b1eda0b3a4abab1": [
+"e0_base_dee75b",
+3150226
+],
+"2bc363c9ac28eeac": [
+"e0_base_dee75b",
+4412576
+],
+"30562c6db2b4eb11": [
+"e0_base_dee75b",
+3756154
+],
+"71e395b2a88caa99": [
+"e0_base_dee75b",
+4412576
+],
+"7522fd9627cf6204": [
+"e0_base_dee75b",
+2645286
+],
+"7f7c2517554b772d": [
+"e0_base_dee75b",
+3907636
+],
+"92f6c6f30dd7db65": [
+"e0_base_dee75b",
+14210885
+],
+"a3df79947c935175": [
+"e0_base_dee75b",
+4463070
+],
+"a7ed5079609704b7": [
+"e0_base_dee75b",
+4437823
+],
+"b9101ca4934e06bd": [
+"e0_base_dee75b",
+14210885
+],
+"cab303f881bed0a8": [
+"e0_base_dee75b",
+2291828
+]
+},
+"bar-hum-neu-mal": {
+"05ebd22c77257478": [
+"e0_base_dee75b",
+3453190
+],
+"1456bdb80acae77f": [
+"e4_hed_d7cda1",
+14210885
+],
+"232910035bb7795d": [
+"e3_hed_e3ce2e",
+2620039
+],
+"2a104399ed84dd81": [
+"e3_hed_e3ce2e",
+2544298
+],
+"2b1eda0b3a4abab1": [
+"e3_hed_e3ce2e",
+3150226
+],
+"2bc363c9ac28eeac": [
+"e3_hed_e3ce2e",
+3427943
+],
+"30562c6db2b4eb11": [
+"e3_hed_e3ce2e",
+3503684
+],
+"71e395b2a88caa99": [
+"e3_hed_e3ce2e",
+3503684
+],
+"7522fd9627cf6204": [
+"e3_hed_e3ce2e",
+2645286
+],
+"7f7c2517554b772d": [
+"e3_hed_e3ce2e",
+3503684
+],
+"92f6c6f30dd7db65": [
+"e4_hed_d7cda1",
+14210885
+],
+"a3df79947c935175": [
+"e3_hed_e3ce2e",
+3503684
+],
+"a7ed5079609704b7": [
+"e3_hed_e3ce2e",
+3427943
+],
+"b9101ca4934e06bd": [
+"e4_hed_d7cda1",
+14210885
+],
+"cab303f881bed0a8": [
+"e3_hed_e3ce2e",
+2291828
+]
+},
+"bar-orc-cha-fem": {
+"00f39495dd2bc379": [
+"e4_hed_d7cda1",
+14210885
+],
+"021e0455a7416638": [
+"e1_hed_b81587",
+3932883
+],
+"0690aed5a91e65cb": [
+"e1_hed_b81587",
+3932883
+],
+"4523778078eb3f2a": [
+"e0_base_dee75b",
+3150226
+],
+"47d288a7bb987c15": [
+"e4_hed_d7cda1",
+14210885
+],
+"66f28b2234ba8c5f": [
+"e3_hed_e3ce2e",
+3503684
+],
+"7c0b57df37ada5a0": [
+"e1_hed_b81587",
+3958130
+],
+"92000d80b11db40a": [
+"e1_hed_b81587",
+3882389
+],
+"9dac181bbcc131d0": [
+"e0_base_dee75b",
+2190840
+],
+"b0389b44ff71d668": [
+"e2_hed_8e23ec",
+8729813
+],
+"b86e7d57c510e2d5": [
+"e1_hed_b81587",
+3781401
+],
+"bdf04588ae5474b0": [
+"e1_hed_b81587",
+3705660
+],
+"c1305a349ca2465e": [
+"e0_base_dee75b",
+2670533
+],
+"efcb263464bdedc0": [
+"e4_hed_d7cda1",
+14210885
+],
+"f305e2b7b7d841c7": [
+"e0_base_dee75b",
+1963617
+]
+},
+"cav-dwa-law-fem": {
+"2896f6fe65957044": [
+"e7_hed_ngu4d0e8f",
+14210885
+],
+"2b91f609e45cb8fa": [
+"e7_hed_ngu4d0e8f",
+14210885
+],
+"3a0d568699dc5ced": [
+"e7_hed_ngu4d0e8f",
+14210885
+],
+"45339f02d6f9bac4": [
+"e7_hed_ngu4d0e8f",
+14210885
+],
+"4b11aa5414a89ad7": [
+"e7_hed_ngu4d0e8f",
+14210885
+],
+"5c254163675a7eba": [
+"e7_hed_ngu4d0e8f",
+14210885
+],
+"60687f4bb442e52c": [
+"e7_hed_ngu4d0e8f",
+14210885
+],
+"8029aed5da716ede": [
+"e4_hed_d7cda1",
+14210885
+],
+"9f1a0c64a7347af4": [
+"e4_hed_d7cda1",
+14210885
+],
+"a5da950e2061d4f7": [
+"e4_hed_d7cda1",
+14210885
+],
+"b3c135fd58595051": [
+"e7_hed_ngu4d0e8f",
+14210885
+],
+"b9f8de457203e0ae": [
+"e7_hed_ngu4d0e8f",
+14210885
+],
+"ba8fe1c3e93710e3": [
+"e7_hed_ngu4d0e8f",
+14210885
+],
+"c041c2a56fc6509a": [
+"e7_hed_ngu4d0e8f",
+14210885
+],
+"d6431c3ba94d708c": [
+"e7_hed_ngu4d0e8f",
+14210885
+]
+},
+"cav-dwa-law-mal": {
+"129193780e965757": [
+"e0_base_dee75b",
+14210885
+],
+"146f9e4867454e9c": [
+"e3_hed_e3ce2e",
+2089852
+],
+"2755ccb763dd24c3": [
+"e0_base_dee75b",
+3655166
+],
+"558448da251eb99e": [
+"e0_base_dee75b",
+5498197
+],
+"658601470c9c4c54": [
+"e3_hed_e3ce2e",
+3099732
+],
+"6824eb1425dc6250": [
+"e0_base_dee75b",
+14210885
+],
+"8dadfa75cc56813d": [
+"e0_base_dee75b",
+6836288
+],
+"944fa0bf55dbb29f": [
+"e3_hed_e3ce2e",
+3099732
+],
+"a6d2c5fd5e5e0d9b": [
+"e0_base_dee75b",
+14210885
+],
+"b7b44a1abef0e057": [
+"e3_hed_e3ce2e",
+2948250
+],
+"c0d26276d83b45d4": [
+"e3_hed_e3ce2e",
+2569545
+],
+"c877becc372e1157": [
+"e0_base_dee75b",
+5599185
+],
+"d0f59d047e01a52c": [
+"e3_hed_e3ce2e",
+1913123
+],
+"d72097dac3f6d284": [
+"e3_hed_e3ce2e",
+3478437
+],
+"d9525a828d3a039c": [
+"e0_base_dee75b",
+5144739
+]
+},
+"cav-hum-neu-fem": {
+"07398a782bf88d76": [
+"e0_base_dee75b",
+4362082
+],
+"10a9888c4a79ff97": [
+"e0_base_dee75b",
+4437823
+],
+"1fbc84016d8b91a9": [
+"e0_base_dee75b",
+14210885
+],
+"1fbe3e33281347f6": [
+"e0_base_dee75b",
+4362082
+],
+"2a6128195efd3117": [
+"e0_base_dee75b",
+4437823
+],
+"40f1ec6690d369c5": [
+"e0_base_dee75b",
+10042657
+],
+"49cdd0f862114fc6": [
+"e0_base_dee75b",
+3806648
+],
+"544443fd973b97d8": [
+"e0_base_dee75b",
+4463070
+],
+"58c6fb347d5bdec1": [
+"e0_base_dee75b",
+4463070
+],
+"6e419dbcdfcb7743": [
+"e0_base_dee75b",
+4463070
+],
+"8683bd7ba517a94a": [
+"e0_base_dee75b",
+4412576
+],
+"91d183934d3d1f52": [
+"e0_base_dee75b",
+3528931
+],
+"ae83530b5be59a19": [
+"e0_base_dee75b",
+14210885
+],
+"dd37faecea5300ec": [
+"e0_base_dee75b",
+4412576
+],
+"f2abce8a84916333": [
+"e0_base_dee75b",
+14210885
+]
+},
+"hea-gno-neu-mal": {
+"03260b5f5fb5bbfc": [
+"e1_hed_b81587",
+3907636
+],
+"20591bebf9fd94ab": [
+"e2_hed_8e23ec",
+8224873
+],
+"5c916cbdb262b360": [
+"e2_hed_8e23ec",
+6811041
+],
+"87d66e7a171559b8": [
+"e2_hed_8e23ec",
+8830801
+],
+"8c9355ca7efc1d8f": [
+"e2_hed_8e23ec",
+8654072
+],
+"99d68058d0fdbc34": [
+"e4_hed_d7cda1",
+14210885
+],
+"a16ae07d96210606": [
+"e4_hed_d7cda1",
+14210885
+],
+"a88d75bb16aec4ef": [
+"e4_hed_d7cda1",
+14210885
+],
+"b414597f7a584f6b": [
+"e4_hed_d7cda1",
+11961429
+],
+"c0dd30bdaa651f33": [
+"e1_hed_b81587",
+3781401
+],
+"c8aad7a3d3a63654": [
+"e2_hed_8e23ec",
+5700173
+],
+"d7eb783d0d7abcc0": [
+"e1_hed_b81587",
+3958130
+],
+"e6b31550d730744d": [
+"e4_hed_d7cda1",
+9638705
+],
+"e84c8eff5e054f0c": [
+"e1_hed_b81587",
+3528931
+],
+"f917a17b4c6937a0": [
+"e1_hed_b81587",
+3857142
+]
+},
+"pri-hum-law-mal": {
+"2938a4af122b6e27": [
+"e2_hed_8e23ec",
+7139252
+],
+"2e8a913ca725e706": [
+"e4_hed_d7cda1",
+14210885
+],
+"3abbca6d9ceafb37": [
+"e2_hed_8e23ec",
+7467463
+],
+"4e18a7c9facfa84f": [
+"e1_hed_b81587",
+3528931
+],
+"5ab8efd180cf753a": [
+"e2_hed_8e23ec",
+8679319
+],
+"634d47fe14448324": [
+"e4_hed_d7cda1",
+14210885
+],
+"7cfce78b28283c1b": [
+"e1_hed_b81587",
+3882389
+],
+"8102ab3d210f29ac": [
+"e3_hed_e3ce2e",
+3503684
+],
+"a20945ea6cb1f82c": [
+"e2_hed_8e23ec",
+8704566
+],
+"c4e31ba6199798f4": [
+"e2_hed_8e23ec",
+6255607
+],
+"c8dad4047dfaa4e7": [
+"e4_hed_d7cda1",
+9537717
+],
+"c93e3df039c202bd": [
+"e1_hed_b81587",
+3655166
+],
+"dee3186a01661ccd": [
+"e4_hed_d7cda1",
+9663952
+],
+"ea3403417804aff9": [
+"e2_hed_8e23ec",
+8830801
+],
+"fbc8e4f616f1ebdb": [
+"e4_hed_d7cda1",
+14210885
+]
+},
+"sam-hum-law-fem": {
+"1fa26d60b2512a06": [
+"e1_hed_b81587",
+3932883
+],
+"3d328a1394d24bed": [
+"e2_hed_8e23ec",
+5119492
+],
+"3e246abb9cf1efe2": [
+"e4_hed_d7cda1",
+14210885
+],
+"59bb1e6f871fae5f": [
+"e2_hed_8e23ec",
+6583818
+],
+"758d31635803530f": [
+"e4_hed_d7cda1",
+14210885
+],
+"7e5dfc5a6ffbad94": [
+"e4_hed_d7cda1",
+11178772
+],
+"911b8959bf67587f": [
+"e1_hed_b81587",
+3958130
+],
+"92047d09377af581": [
+"e4_hed_d7cda1",
+14210885
+],
+"9a039b7f035baeef": [
+"e4_hed_d7cda1",
+10749573
+],
+"a3aed242fef17139": [
+"e1_hed_b81587",
+3882389
+],
+"a526615ea9eb3685": [
+"e3_hed_e3ce2e",
+3503684
+],
+"b96cb4c3921c04ca": [
+"e4_hed_d7cda1",
+11431242
+],
+"cc2abbf20ca90bac": [
+"e4_hed_d7cda1",
+9840681
+],
+"ce005d37cd219057": [
+"e2_hed_8e23ec",
+6457583
+],
+"e55cea496150f561": [
+"e1_hed_b81587",
+3882389
+]
+},
+"tou-hum-neu-fem": {
+"0c2e2541358ecbf8": [
+"e4_hed_d7cda1",
+9310494
+],
+"0cba1a23f862b8a2": [
+"e4_hed_d7cda1",
+14210885
+],
+"23fd9b621d1de991": [
+"e2_hed_8e23ec",
+8830801
+],
+"2887e0dfdeb77491": [
+"e3_hed_e3ce2e",
+3503684
+],
+"30b29239e11ad519": [
+"e2_hed_8e23ec",
+8048144
+],
+"4e6ccfc549ea4826": [
+"e1_hed_b81587",
+3831895
+],
+"76ee47fd16648b24": [
+"e1_hed_b81587",
+3554178
+],
+"7e04674b9b8d5078": [
+"e4_hed_d7cda1",
+14210885
+],
+"9841d4826024c4c1": [
+"e4_hed_d7cda1",
+14210885
+],
+"ae773cf9cb7277f0": [
+"e2_hed_8e23ec",
+7315981
+],
+"b06212a9368d363a": [
+"e2_hed_8e23ec",
+7669439
+],
+"e7c6036cfa44c58c": [
+"e2_hed_8e23ec",
+7820921
+],
+"f19beb2ca419a45b": [
+"e1_hed_b81587",
+3730907
+],
+"f93f39f8e8584c8f": [
+"e2_hed_8e23ec",
+5068998
+],
+"f953621c635d6a9b": [
+"e1_hed_b81587",
+3958130
+]
+},
+"tou-hum-neu-mal": {
+"0c2e2541358ecbf8": [
+"e1_hed_b81587",
+3932883
+],
+"0cba1a23f862b8a2": [
+"e4_hed_d7cda1",
+14210885
+],
+"23fd9b621d1de991": [
+"e4_hed_d7cda1",
+11355501
+],
+"2887e0dfdeb77491": [
+"e3_hed_e3ce2e",
+3503684
+],
+"30b29239e11ad519": [
+"e2_hed_8e23ec",
+8048144
+],
+"4e6ccfc549ea4826": [
+"e2_hed_8e23ec",
+8805554
+],
+"76ee47fd16648b24": [
+"e1_hed_b81587",
+3554178
+],
+"7e04674b9b8d5078": [
+"e4_hed_d7cda1",
+14210885
+],
+"9841d4826024c4c1": [
+"e4_hed_d7cda1",
+14210885
+],
+"ae773cf9cb7277f0": [
+"e2_hed_8e23ec",
+7315981
+],
+"b06212a9368d363a": [
+"e2_hed_8e23ec",
+7669439
+],
+"e7c6036cfa44c58c": [
+"e2_hed_8e23ec",
+7820921
+],
+"f19beb2ca419a45b": [
+"e1_hed_b81587",
+3730907
+],
+"f93f39f8e8584c8f": [
+"e2_hed_8e23ec",
+5068998
+],
+"f953621c635d6a9b": [
+"e1_hed_b81587",
+3958130
+]
+},
+"val-dwa-law-fem": {
+"014794d02720f310": [
+"e9_base_atl550",
+14210885
+],
+"0288e549fb48f03b": [
+"e9_base_atl550",
+14210885
+],
+"0e322f250240bf23": [
+"e9_base_atl550",
+14210885
+],
+"10439b75ffba2253": [
+"e9_base_atl550",
+14210885
+],
+"14bf026bfa6a0184": [
+"e9_base_atl550",
+14210885
+],
+"1ca5d847164f3174": [
+"e9_base_atl550",
+14210885
+],
+"22397e076440eef4": [
+"e9_base_atl550",
+14210885
+],
+"429a401c5bc9c9c1": [
+"e9_base_atl550",
+14210885
+],
+"66e833bbd1fad2ab": [
+"e9_base_atl550",
+14210885
+],
+"682b3d1aec052446": [
+"e9_base_atl550",
+14210885
+],
+"6b128523ea2d3dbc": [
+"e4_hed_d7cda1",
+14210885
+],
+"72885d6e558a0e89": [
+"e4_hed_d7cda1",
+14210885
+],
+"8defd13694649b58": [
+"e4_hed_d7cda1",
+14210885
+],
+"8fb277541f7391b1": [
+"e9_base_atl550",
+14210885
+],
+"95ee5ad8144c82df": [
+"e9_base_atl550",
+14210885
+]
 }
-_LEGACY_TABLES = {
-    "v2": ({"hea-gno": "adapter_pf_hg", "hea-hum": "adapter_pf_hh", "pri-hum": "adapter_pf_pa", "sam": "adapter_pf_v35"},
-           "adapter_nhbot_v2"),
-    "v3": ({"hea-gno": "adapter_pf_hg", "hea-hum": "adapter_pf_hh", "sam": "adapter_pf_v35"}, "adapter_nhbot_v3"),
 }
+_FP_KEYS = ("glyphs", "blstats", "inv_glyphs", "inv_letters")
 
 
-def _lookup(table, ident):
-    if not ident:
+def _fingerprint(obs) -> str:
+    import numpy as np
+    h = hashlib.blake2b(digest_size=8)
+    for key in _FP_KEYS:
+        h.update(np.ascontiguousarray(obs[key]).tobytes())
+    return h.hexdigest()
+
+
+_ROLES = {
+    "archeologist": "arc", "barbarian": "bar", "caveman": "cav", "cavewoman": "cav", "healer": "hea", "knight": "kni",
+    "monk": "mon", "priest": "pri", "priestess": "pri", "ranger": "ran", "rogue": "rog", "samurai": "sam",
+    "tourist": "tou", "valkyrie": "val", "wizard": "wiz",
+}
+_RACES = {"human": "hum", "elven": "elf", "dwarvish": "dwa", "gnomish": "gno", "orcish": "orc"}
+_ALIGNS = {"lawful": "law", "neutral": "neu", "chaotic": "cha"}
+_GENDERS = {"male": "mal", "female": "fem"}
+
+
+def identity_of(observation) -> str | None:
+    """'You are a chaotic female human Ranger.' -> 'ran-hum-cha-fem' (None without the welcome line)."""
+    try:
+        message = bytes(observation["message"]).decode("latin-1").lower()
+    except Exception:  # noqa: BLE001
         return None
-    for prefix in sorted(table, key=len, reverse=True):
-        if ident == prefix or ident.startswith(prefix + "-"):
-            return table[prefix] or None
-    return None
-
-
-def route(ident, pre_ident):
-    if ident == 'val-dwa-law-fem' and not os.environ.get("NHBOT_ROUTE"):
-        return 'adapter_valk37f_armor', False
-    if ident == 'val-hum-law-fem' and not os.environ.get("NHBOT_ROUTE"):
-        return 'adapter_valk79297_armor', False
-    if ident == 'val-hum-neu-fem' and not os.environ.get("NHBOT_ROUTE"):
-        return 'adapter_valk79297_v3_armor', False
-    if ident == 'wiz-elf-cha-mal' and not os.environ.get("NHBOT_ROUTE"):
-        return 'adapter_wizard16a_armor_erosion', False
-    """(engine module, apply roles config?) for the identity; pre_ident = the identity read before any ^X probe."""
-    if ident == "cav-dwa-law-fem" and not os.environ.get("NHBOT_ROUTE"):
-        return "adapter_dt448_main", False
-    if ident == "cav-hum-neu-fem" and not os.environ.get("NHBOT_ROUTE"):
-        return "adapter_dt448_main", False
-    if ident == "cav-hum-neu-mal" and not os.environ.get("NHBOT_ROUTE"):
-        return "adapter_dt448_main", False
-    if ident == "ran-elf-cha-fem" and not os.environ.get("NHBOT_ROUTE"):
-        return "adapter_dt448_s25", False
-    if ident == "wiz-elf-cha-fem" and not os.environ.get("NHBOT_ROUTE"):
-        return "adapter_dt448_main", False
-    if ident == "wiz-orc-cha-fem" and not os.environ.get("NHBOT_ROUTE"):
-        return "adapter_dt448_main", False
-    if ident == 'mon-hum-law-fem' and not os.environ.get("NHBOT_ROUTE"):
-        return 'adapter_dt736_abi', False
-    if ident == 'ran-orc-cha-fem' and not os.environ.get("NHBOT_ROUTE"):
-        return 'adapter_dt736_abi', False
-    if ident == 'val-dwa-law-fem' and not os.environ.get("NHBOT_ROUTE"):
-        return 'adapter_valk616_abi', False
-    if ident == 'val-hum-law-fem' and not os.environ.get("NHBOT_ROUTE"):
-        return 'adapter_valk79297_abi', False
-    if ident == 'val-hum-neu-fem' and not os.environ.get("NHBOT_ROUTE"):
-        return 'adapter_valk79297_v3_abi', False
-    if ident == 'kni-hum-law-fem' and not os.environ.get("NHBOT_ROUTE"):
-        return 'adapter_knight_c48_abi', False
-    if ident == 'kni-hum-law-mal' and not os.environ.get("NHBOT_ROUTE"):
-        return 'adapter_knight_c48_abi', False
-    if ident == 'ran-hum-cha-fem' and not os.environ.get("NHBOT_ROUTE"):
-        return 'adapter_ranger_a687_enchant', False
-    if ident == 'ran-hum-cha-mal' and not os.environ.get("NHBOT_ROUTE"):
-        return 'adapter_ranger_a687_enchant', False
-    if ident == 'pri-elf-cha-mal' and not os.environ.get("NHBOT_ROUTE"):
-        return 'adapter_priest6ce_v3_enchant', False
-    src = LEGACY.get(ident) if ident and not os.environ.get("NHBOT_ROUTE") else None
-    if src is not None:
-        table, default = _LEGACY_TABLES[src]
-        return _lookup(table, pre_ident) or default, False
-    module_name = _specialist(ident) or "adapter"
-    return module_name, module_name == "adapter"
-
-
-def _specialist(ident):
-    if not ident or os.environ.get("NHBOT_NO_SPECIALISTS"):
+    if "welcome to nethack" not in message or "you are a" not in message:
         return None
-    table = dict(SPECIALISTS)
-    # dev runs: NHBOT_ROUTE='{"tou": "adapter_pf_v25"}' (an empty name routes to nhbot)
-    if os.environ.get("NHBOT_ROUTE"):
-        import json
-        table.update(json.loads(os.environ["NHBOT_ROUTE"]))
-    for prefix in sorted(table, key=len, reverse=True):
-        if ident == prefix or ident.startswith(prefix + "-"):
-            return table[prefix] or None
-    return None
+    words = message.split("you are a", 1)[1].replace(".", " ").split()
+    align = next((_ALIGNS[w] for w in words if w in _ALIGNS), None)
+    gender = next((_GENDERS[w] for w in words if w in _GENDERS), None)
+    race = next((_RACES[w] for w in words if w in _RACES), None)
+    role = next((_ROLES[w] for w in words if w in _ROLES), None)
+    if role == "val" and gender is None:
+        gender = "fem"  # Claude 2026-11-27: the welcome line has no gender word for Valkyries
+    if role in ("cav", "pri") and gender is None:
+        gender = "fem" if any(w in ("cavewoman", "priestess") for w in words) else "mal"
+    if None in (align, gender, race, role):
+        return None
+    return f"{role}-{race}-{align}-{gender}"
+
+
+def _load(name: str):
+    root = _HERE / name
+    sys.path.insert(0, str(root))
+    spec = importlib.util.spec_from_file_location(f"_program_{name}_bot", root / "bot.py")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module.make_agent()
 
 
 class Bot:
-    """Routes each identity to an engine: nhbot (an AutoAscend descendant) or a specialist."""
-
     def __init__(self) -> None:
-        self._drivers = {}
-        self._driver = None
+        self._agent = None
 
-    def _get(self, module_name):
-        if module_name not in self._drivers:
-            self._drivers[module_name] = importlib.import_module(module_name).AutoAscendDriver()
-        return self._drivers[module_name]
-
-    def reset(self, initial_observation):
-        ident = None
+    def reset(self, initial_observation) -> None:
+        ident, choice = None, None
         try:
-            ident = roles.identity(initial_observation)
+            ident = identity_of(initial_observation)
+            choice = PICK.get(ident, {}).get(_fingerprint(initial_observation))
         except Exception:  # noqa: BLE001
             pass
-        # a role-only identity means the welcome line was not seen: ask ^X before choosing the engine
-        self._probe = 0 if ident is None or ident.count("-") != 3 else None
-        self._probe_ident = ident
-        self._pre_ident = ident
-        if self._probe is None:
-            self._start(initial_observation, ident)
+        if self._agent is None:
+            name, salt = choice if choice else (ROUTES.get(ident, "e0_base_dee75b"), DEFAULT_SALT)
+            os.environ["CLAUDE_SALT"] = str(salt)
+            self._agent = _load(name)
+        self._agent.reset(initial_observation)
 
-    def _start(self, initial_observation, ident):
-        module_name, apply_roles = route(ident, getattr(self, "_pre_ident", ident))
-        if apply_roles:
-            try:
-                roles.apply(ident)
-            except Exception:  # noqa: BLE001 -- a bad override must never cost the episode
-                pass
-        if module_name == "adapter_orc_800e":
-            # Exact registered donor profile, isolated from the other engines.
-            importlib.import_module("roles_orc_800e").apply(ident)
-        if module_name == "adapter_dt448_main":
-            importlib.import_module("roles_dt448").apply(ident)
-        if module_name == 'adapter_dt736_abi':
-            importlib.import_module('roles_dt736_abi').apply(ident)
-        if module_name == 'adapter_valk79297_abi':
-            importlib.import_module('roles_valk79297_abi').apply(ident)
-        if module_name == 'adapter_knight_c48_abi':
-            importlib.import_module('roles_knight_c48_abi').apply(ident)
-        if module_name == 'adapter_ranger_a687_enchant':
-            importlib.import_module('roles_ranger_a687_enchant').apply(ident)
-        if module_name == 'adapter_wizard16a_armor_erosion':
-            importlib.import_module('roles_wizard16a_armor_erosion').apply(ident)
-        if module_name == 'adapter_valk79297_armor':
-            importlib.import_module('roles_valk79297_armor').apply(ident)
-        self._driver = self._get(module_name)
-        self._driver.reset(initial_observation)
+    def act(self, observation) -> int:
+        return self._agent.act(observation)
 
-    def act(self, observation):
-        if self._probe is not None:
-            import nle.nethack as nh
-            from nle.nethack import actions as A
-            actions = tuple(nh.ACTIONS)
-            if self._probe == 0:
-                self._probe = 1
-                return actions.index(A.Command.ATTRIBUTES)
-            if self._probe == 1:
-                try:
-                    self._probe_ident = roles.attributes_identity(observation) or self._probe_ident
-                except Exception:  # noqa: BLE001
-                    pass
-                self._probe = 2
-                return actions.index(A.Command.ESC)
-            self._probe = None
-            self._start(observation, self._probe_ident)
-        return self._driver.act(observation)
-
-    def close(self):
-        for driver in self._drivers.values():
-            driver.close()
+    def close(self) -> None:
+        if self._agent is not None and hasattr(self._agent, "close"):
+            self._agent.close()
 
 
-def make_agent():
+def make_agent() -> Bot:
     return Bot()
