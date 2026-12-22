@@ -1,6 +1,6 @@
 {
   "schema": "nethackers.solution/v1",
-  "name": "daglar-zPublicValkCurrentObservedArmorErosion",
+  "name": "daglar-zT1Pick20194424",
   "root": ".",
   "parents": [
     "github.com/daglar-dragomirov/nethacker@ccfb1251179bad749ece88d384956363ffb2db56",
@@ -42,7 +42,17 @@
     "github.com/daglar-dragomirov/nethacker@a4c2c2f5d4a2ca3da7091ba0e439959c23ee4e47",
     "github.com/DT6A/nethacker@cd7b27193f40efba24f74cc9125240a5c41ae50a",
     "github.com/daglar-dragomirov/nethacker@96597c11db0a602f3e12b2ee6d03275d9c4bcddd",
-    "github.com/daglar-dragomirov/nethacker@3cb890b9c29934f161cbabf68f60dc55422bdac0"
+    "github.com/daglar-dragomirov/nethacker@3cb890b9c29934f161cbabf68f60dc55422bdac0",
+    "github.com/zzmtsvv/nethacker@0ba740657ad10e45cfa394e66fe8811cc86ffd75",
+    "github.com/zzmtsvv/nethacker@3d1bac378f88679f72e028f7fdddcc465fb125ee",
+    "github.com/zzmtsvv/nethacker@3f4d66a6d964bf9d5b74390c0b14e30a470426b5",
+    "github.com/zzmtsvv/nethacker@670439e8e22009893956f774f8bb0a926ef86df9",
+    "github.com/zzmtsvv/nethacker@7b0c8dc6e08e0f2088ef702539f07ff056536351",
+    "github.com/zzmtsvv/nethacker@84118e0b918c19a8a2aaee9c8dac73344428924a",
+    "github.com/zzmtsvv/nethacker@842246f9fbd1d0fe798ed62b7290e69d3c66876d",
+    "github.com/zzmtsvv/nethacker@8471bb1f24b954b680497641da59fd99f7417eeb",
+    "github.com/zzmtsvv/nethacker@a93bcfe76790064621e604639c9f049eabb1d5ec",
+    "github.com/zzmtsvv/nethacker@c0005a2aa7646f412cd807ca458e673e6441c1fb"
   ],
   "influences": [
     "github.com/CleverShovel/nethacker@0d1fb22498024cdcac06be9d15d0f70e8cae803c",
