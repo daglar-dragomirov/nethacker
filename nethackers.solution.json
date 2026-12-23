@@ -1,6 +1,6 @@
 {
   "schema": "nethackers.solution/v1",
-  "name": "daglar-zPublicValkCurrentObservedArmorErosion",
+  "name": "daglar-zT1Pick21482021",
   "root": ".",
   "parents": [
     "github.com/daglar-dragomirov/nethacker@ccfb1251179bad749ece88d384956363ffb2db56",
@@ -42,7 +42,28 @@
     "github.com/daglar-dragomirov/nethacker@a4c2c2f5d4a2ca3da7091ba0e439959c23ee4e47",
     "github.com/DT6A/nethacker@cd7b27193f40efba24f74cc9125240a5c41ae50a",
     "github.com/daglar-dragomirov/nethacker@96597c11db0a602f3e12b2ee6d03275d9c4bcddd",
-    "github.com/daglar-dragomirov/nethacker@3cb890b9c29934f161cbabf68f60dc55422bdac0"
+    "github.com/daglar-dragomirov/nethacker@3cb890b9c29934f161cbabf68f60dc55422bdac0",
+    "github.com/zzmtsvv/nethacker@0921fc0f85f7721f8c8101a748ec7c6b2b6c1285",
+    "github.com/zzmtsvv/nethacker@0ba740657ad10e45cfa394e66fe8811cc86ffd75",
+    "github.com/zzmtsvv/nethacker@201cf4c1af0499072247dc5705910eda6125bddb",
+    "github.com/zzmtsvv/nethacker@2f24e007edbf14415f5a84781032b351c41efff9",
+    "github.com/zzmtsvv/nethacker@35805df43d6681ee008ba834452fa827ac99c44a",
+    "github.com/zzmtsvv/nethacker@3d1bac378f88679f72e028f7fdddcc465fb125ee",
+    "github.com/zzmtsvv/nethacker@3f4d66a6d964bf9d5b74390c0b14e30a470426b5",
+    "github.com/zzmtsvv/nethacker@670439e8e22009893956f774f8bb0a926ef86df9",
+    "github.com/zzmtsvv/nethacker@6aa65ca3dd33645b92cab38e776ef0c8d0d73a24",
+    "github.com/zzmtsvv/nethacker@7397fc1a855945a66361a76813a1bf2c0b97769f",
+    "github.com/zzmtsvv/nethacker@7b0c8dc6e08e0f2088ef702539f07ff056536351",
+    "github.com/zzmtsvv/nethacker@815cc969e6bc801665bffe0145cbd6a626d18b22",
+    "github.com/zzmtsvv/nethacker@84118e0b918c19a8a2aaee9c8dac73344428924a",
+    "github.com/zzmtsvv/nethacker@842246f9fbd1d0fe798ed62b7290e69d3c66876d",
+    "github.com/zzmtsvv/nethacker@8471bb1f24b954b680497641da59fd99f7417eeb",
+    "github.com/zzmtsvv/nethacker@9254b495c18d8f7885c2f4187e5482fe197b4a33",
+    "github.com/zzmtsvv/nethacker@9aca4276c9459b12c97f6f19f83294a798fb3ba1",
+    "github.com/zzmtsvv/nethacker@a93bcfe76790064621e604639c9f049eabb1d5ec",
+    "github.com/zzmtsvv/nethacker@b4df8f2ae6dec37ec9dd70e8d524d89852b9a7ff",
+    "github.com/zzmtsvv/nethacker@c0005a2aa7646f412cd807ca458e673e6441c1fb",
+    "github.com/zzmtsvv/nethacker@d0a2b72a3da5e816bfd588a4752f24f657c6d513"
   ],
   "influences": [
     "github.com/CleverShovel/nethacker@0d1fb22498024cdcac06be9d15d0f70e8cae803c",
