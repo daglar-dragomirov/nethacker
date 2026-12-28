@@ -1,0 +1,7 @@
+# Edits by zzmtsvv (credit zzmtsvv)
+
+Edits merged by Claude (git merge-file) into other sub-bots of this engine; source: zzmtsvv's open branches of our tickets (github.com/zzmtsvv/nethacker), Claude 2026-12-22:
+
+- xport-c59072c3-zzmtsvv-3f4d66a: nhbot/castle_cross.py
+- xport-c59072c3-zzmtsvv-3f4d66a: nhbot/castle_logic.py
+- xport-c59072c3-zzmtsvv-3f4d66a: nhbot/castle_power.py
