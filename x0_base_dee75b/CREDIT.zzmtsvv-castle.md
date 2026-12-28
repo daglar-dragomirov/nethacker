@@ -1,0 +1,52 @@
+# Edits by zzmtsvv (credit zzmtsvv)
+
+Edits merged by Claude (git merge-file) into other sub-bots of this engine; source: zzmtsvv's open branches of our tickets (github.com/zzmtsvv/nethacker), Claude 2026-12-22:
+
+- xport-1721c8c7-zzmtsvv-9254b49: nhbot/agent.py
+- xport-1721c8c7-zzmtsvv-9254b49: nhbot/dive_logic.py
+- xport-1721c8c7-zzmtsvv-9254b49: nhbot/exploration_logic.py
+- xport-1721c8c7-zzmtsvv-9254b49: nhbot/mino_guard.py
+- xport-1721c8c7-zzmtsvv-9254b49: nhbot/power.py
+- xport-1721c8c7-zzmtsvv-9254b49: nhbot/tele_route.py
+- xport-1721c8c7-zzmtsvv-9254b49: nhbot_dt448_main/agent.py
+- xport-1721c8c7-zzmtsvv-9254b49: nhbot_dt448_main/dive_logic.py
+- xport-1721c8c7-zzmtsvv-9254b49: nhbot_dt448_main/exploration_logic.py
+- xport-1721c8c7-zzmtsvv-9254b49: nhbot_dt448_main/mino_guard.py
+- xport-1721c8c7-zzmtsvv-9254b49: nhbot_dt448_main/power.py
+- xport-1721c8c7-zzmtsvv-9254b49: nhbot_dt448_main/tele_route.py
+- xport-1721c8c7-zzmtsvv-9254b49: nhbot_dt736_abi/agent.py
+- xport-1721c8c7-zzmtsvv-9254b49: nhbot_dt736_abi/dive_logic.py
+- xport-1721c8c7-zzmtsvv-9254b49: nhbot_dt736_abi/exploration_logic.py
+- xport-1721c8c7-zzmtsvv-9254b49: nhbot_dt736_abi/mino_guard.py
+- xport-1721c8c7-zzmtsvv-9254b49: nhbot_dt736_abi/power.py
+- xport-1721c8c7-zzmtsvv-9254b49: nhbot_dt736_abi/tele_route.py
+- xport-1721c8c7-zzmtsvv-9254b49: nhbot_knight_c48_abi/agent.py
+- xport-1721c8c7-zzmtsvv-9254b49: nhbot_knight_c48_abi/dive_logic.py
+- xport-1721c8c7-zzmtsvv-9254b49: nhbot_knight_c48_abi/exploration_logic.py
+- xport-1721c8c7-zzmtsvv-9254b49: nhbot_knight_c48_abi/mino_guard.py
+- xport-1721c8c7-zzmtsvv-9254b49: nhbot_knight_c48_abi/power.py
+- xport-1721c8c7-zzmtsvv-9254b49: nhbot_knight_c48_abi/tele_route.py
+- xport-1721c8c7-zzmtsvv-9254b49: nhbot_v2/agent.py
+- xport-1721c8c7-zzmtsvv-9254b49: nhbot_v2/dive_logic.py
+- xport-1721c8c7-zzmtsvv-9254b49: nhbot_v2/exploration_logic.py
+- xport-1721c8c7-zzmtsvv-9254b49: nhbot_v2/mino_guard.py
+- xport-1721c8c7-zzmtsvv-9254b49: nhbot_v2/power.py
+- xport-1721c8c7-zzmtsvv-9254b49: nhbot_v2/tele_route.py
+- xport-1721c8c7-zzmtsvv-9254b49: nhbot_v3/agent.py
+- xport-1721c8c7-zzmtsvv-9254b49: nhbot_v3/dive_logic.py
+- xport-1721c8c7-zzmtsvv-9254b49: nhbot_v3/exploration_logic.py
+- xport-1721c8c7-zzmtsvv-9254b49: nhbot_v3/mino_guard.py
+- xport-1721c8c7-zzmtsvv-9254b49: nhbot_v3/power.py
+- xport-1721c8c7-zzmtsvv-9254b49: nhbot_v3/tele_route.py
+- xport-1721c8c7-zzmtsvv-9254b49: nhbot_valk79297_v3_armor/agent.py
+- xport-1721c8c7-zzmtsvv-9254b49: nhbot_valk79297_v3_armor/dive_logic.py
+- xport-1721c8c7-zzmtsvv-9254b49: nhbot_valk79297_v3_armor/exploration_logic.py
+- xport-1721c8c7-zzmtsvv-9254b49: nhbot_valk79297_v3_armor/mino_guard.py
+- xport-1721c8c7-zzmtsvv-9254b49: nhbot_valk79297_v3_armor/power.py
+- xport-1721c8c7-zzmtsvv-9254b49: nhbot_valk79297_v3_armor/tele_route.py
+- xport-1721c8c7-zzmtsvv-9254b49: pf_s25p8/agent.py
+- xport-1721c8c7-zzmtsvv-9254b49: pf_s25p8/dive_logic.py
+- xport-1721c8c7-zzmtsvv-9254b49: pf_s25p8/exploration_logic.py
+- xport-1721c8c7-zzmtsvv-9254b49: pf_s25p8/mino_guard.py
+- xport-1721c8c7-zzmtsvv-9254b49: pf_s25p8/power.py
+- xport-1721c8c7-zzmtsvv-9254b49: pf_s25p8/tele_route.py
