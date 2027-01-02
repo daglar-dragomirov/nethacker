@@ -1,0 +1,1 @@
+Local NetHackers specialist for pri-elf-cha-mal. Fixed nhbot_priest6ce_v3_enchant driver. Removed start routing and normalized policy randomness. Source sha256:1ec214334a1ed420360e377900917124d1882673b19ee2051d32dab00a48d235.
