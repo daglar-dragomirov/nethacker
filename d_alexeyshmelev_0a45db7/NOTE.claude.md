@@ -1,0 +1,3 @@
+# Changed by Claude (this account)
+
+Program by alexeyshmelev (Pharos29, commit 0a45db7); engines unused here removed, e0 replaced by x0. Changes: CASTLE_SEA_SWITCH False -> True; DEEP_WAND_TEST False -> True; BREACH_WANDS False -> True; CASTLE_SCARE_HOLD 1500 -> 3000; engine x3 (gnomish ranger) is the one of alexeyshmelev Corsair29, commit bb0b998; new exploration salts for cells without an A5 row. Rogue cells: z6a, z6b = program by zzmtsvv (github.com/zzmtsvv/nethacker@3beedce9a51369fa82497d4ca948387507bc3eeb) with these edits: fem TOUR_WEAK_PRAYER_GAP 1700 -> 1550; POISON_EATS_MIN_HP 40 -> 28; VALLEY_WALK_RETREAT_BELOW 0.4 -> 0.56, mal CLAIM_DIST 3 -> 4; TOUR_WEAK_PRAYER_GAP 1700 -> 1600.
